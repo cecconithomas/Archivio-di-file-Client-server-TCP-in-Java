@@ -3,6 +3,7 @@ package com.example;
 import java.io.*;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 public class GestoreClient implements Runnable {
     private final Socket clientSocket;
@@ -82,25 +83,20 @@ public class GestoreClient implements Runnable {
             return;
         }
 
-        boolean statoInviato = false;
-        try (BufferedReader fileReader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(fileTrovato), StandardCharsets.UTF_8))) {
+        try {
+            byte[] dati = Files.readAllBytes(fileTrovato.toPath());
+            String contenuto = new String(dati, StandardCharsets.UTF_8);
 
             out.println("OK FILE");
             out.println("Content-Type: " + contentTypeTrovato);
+            out.println("Content-Length: " + dati.length);
             out.println();
-            statoInviato = true;
-
-            String riga;
-            while ((riga = fileReader.readLine()) != null) {
-                out.println(riga);
-            }
+            out.print(contenuto);
+            out.flush();
 
         } catch (IOException e) {
-            System.err.println("Errore durante l'accesso al file " + fileTrovato.getName() + ": " + e.getMessage());
-            if (!statoInviato) {
-                inviaErrore(out, "ERR READ");
-            }
+            System.err.println("Errore durante la lettura del file " + fileTrovato.getName() + ": " + e.getMessage());
+            inviaErrore(out, "ERR READ");
         }
     }
 

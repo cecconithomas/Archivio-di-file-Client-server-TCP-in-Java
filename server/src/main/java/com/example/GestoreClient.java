@@ -46,19 +46,19 @@ public class GestoreClient implements Runnable {
         String pulita = richiesta.trim();
 
         if (pulita.isEmpty()) {
-            inviaErrore(out, "ERR SYNTAX");
+            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Richiesta vuota o non valida.");
             return;
         }
 
         String[] parti = pulita.split("\\s+");
 
         if (!"LEGGI".equals(parti[0])) {
-            inviaErrore(out, "ERR UNKNOWNCMD");
+            inviaRisposta(out, 501, "Not Implemented", "text/plain; charset=utf-8", "Comando non supportato.");
             return;
         }
 
         if (parti.length != 2 || !nomeValido(parti[1])) {
-            inviaErrore(out, "ERR SYNTAX");
+            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Sintassi della richiesta non valida.");
             return;
         }
 
@@ -79,25 +79,30 @@ public class GestoreClient implements Runnable {
         }
 
         if (fileTrovato == null) {
-            inviaErrore(out, "ERR NOTFOUND");
+            String corpoErrore = "Il file \"" + nomeBase + "\" non esiste.";
+            inviaRisposta(out, 404, "Not Found", "text/plain; charset=utf-8", corpoErrore);
             return;
         }
 
         try {
             byte[] dati = Files.readAllBytes(fileTrovato.toPath());
             String contenuto = new String(dati, StandardCharsets.UTF_8);
-
-            out.println("OK FILE");
-            out.println("Content-Type: " + contentTypeTrovato);
-            out.println("Content-Length: " + dati.length);
-            out.println();
-            out.print(contenuto);
-            out.flush();
+            inviaRisposta(out, 200, "OK", contentTypeTrovato, contenuto);
 
         } catch (IOException e) {
             System.err.println("Errore durante la lettura del file " + fileTrovato.getName() + ": " + e.getMessage());
-            inviaErrore(out, "ERR READ");
+            inviaRisposta(out, 500, "Internal Server Error", "text/plain; charset=utf-8", "Errore interno del server durante la lettura del file.");
         }
+    }
+
+    private void inviaRisposta(PrintWriter out, int codice, String frase, String contentType, String corpo) {
+        byte[] dati = corpo.getBytes(StandardCharsets.UTF_8);
+        out.println(codice + " " + frase);
+        out.println("Content-Type: " + contentType);
+        out.println("Content-Length: " + dati.length);
+        out.println();
+        out.print(corpo);
+        out.flush();
     }
 
     private boolean nomeValido(String nome) {
@@ -105,10 +110,5 @@ public class GestoreClient implements Runnable {
             return false;
         }
         return true;
-    }
-
-    private void inviaErrore(PrintWriter out, String codiceErrore) {
-        out.println(codiceErrore);
-        out.println();
     }
 }

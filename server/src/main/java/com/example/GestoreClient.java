@@ -52,17 +52,42 @@ public class GestoreClient implements Runnable {
 
         String[] parti = pulita.split("\\s+");
 
-        if (!"LEGGI".equals(parti[0])) {
+        if (parti.length != 3) {
+            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "La richiesta deve avere esattamente tre parti.");
+            return;
+        }
+
+        String comando = parti[0];
+        String risorsa = parti[1];
+        String versione = parti[2];
+
+        if (!"LEGGI".equals(comando)) {
             inviaRisposta(out, 501, "Not Implemented", "text/plain; charset=utf-8", "Comando non supportato.");
             return;
         }
 
-        if (parti.length != 2 || !nomeValido(parti[1])) {
-            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Sintassi della richiesta non valida.");
+        if (!risorsa.startsWith("/")) {
+            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "La risorsa deve iniziare con '/'.");
             return;
         }
 
-        String nomeBase = parti[1];
+        if (!versione.startsWith("ARCH/")) {
+            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Versione non valida.");
+            return;
+        }
+
+        if (!"ARCH/1.0".equals(versione)) {
+            inviaRisposta(out, 505, "Version Not Supported", "text/plain; charset=utf-8", "Versione del protocollo non supportata.");
+            return;
+        }
+
+        String nomeBase = risorsa.substring(1);
+
+        if (!nomeValido(nomeBase)) {
+            inviaRisposta(out, 400, "Bad Request", "text/plain; charset=utf-8", "Nome risorsa non valido.");
+            return;
+        }
+
         File fileTrovato = null;
         String contentTypeTrovato = null;
 
@@ -79,7 +104,7 @@ public class GestoreClient implements Runnable {
         }
 
         if (fileTrovato == null) {
-            String corpoErrore = "Il file \"" + nomeBase + "\" non esiste.";
+            String corpoErrore = "La risorsa \"" + risorsa + "\" non esiste.";
             inviaRisposta(out, 404, "Not Found", "text/plain; charset=utf-8", corpoErrore);
             return;
         }
@@ -97,7 +122,7 @@ public class GestoreClient implements Runnable {
 
     private void inviaRisposta(PrintWriter out, int codice, String frase, String contentType, String corpo) {
         byte[] dati = corpo.getBytes(StandardCharsets.UTF_8);
-        out.println(codice + " " + frase);
+        out.println("ARCH/1.0 " + codice + " " + frase);
         out.println("Content-Type: " + contentType);
         out.println("Content-Length: " + dati.length);
         out.println();

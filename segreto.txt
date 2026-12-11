@@ -1,0 +1,2 @@
+Questo file sta fuori dalla cartella documenti.
+Non deve mai essere accessibile tramite percorsi con ..

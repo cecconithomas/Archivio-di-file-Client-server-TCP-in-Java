@@ -110,10 +110,17 @@ public class GestoreClient implements Runnable {
             return;
         }
 
-        String nomeBase = risorsa.substring(1);
-        if (!nomeValido(nomeBase)) {
-            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Nome risorsa non valido.");
+        if (!percorsoValido(risorsa)) {
+            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Percorso risorsa non valido.");
             System.out.println("HTTP/1.0 400 Bad Request");
+            return;
+        }
+
+        String percorsoRelativo = risorsa.substring(1);
+        File eventualeCartella = new File(cartella, percorsoRelativo);
+        if (eventualeCartella.isDirectory()) {
+            inviaRisposta(rawOut, 404, "Not Found", "text/plain; charset=utf-8", "La risorsa \"" + risorsa + "\" indica una cartella.");
+            System.out.println("HTTP/1.0 404 Not Found");
             return;
         }
 
@@ -127,7 +134,7 @@ public class GestoreClient implements Runnable {
             for (String[] rigaTipo : TIPI) {
                 String ext = rigaTipo[0];
                 String mimeType = rigaTipo[1];
-                File candidato = new File(cartella, nomeBase + "." + ext);
+                File candidato = new File(cartella, percorsoRelativo + "." + ext);
                 if (candidato.isFile()) {
                     fileTrovato = candidato;
                     contentTypeTrovato = mimeType;
@@ -154,7 +161,7 @@ public class GestoreClient implements Runnable {
             for (String[] rigaTipo : candidatiAccept) {
                 String ext = rigaTipo[0];
                 String mimeType = rigaTipo[1];
-                File candidato = new File(cartella, nomeBase + "." + ext);
+                File candidato = new File(cartella, percorsoRelativo + "." + ext);
                 if (candidato.isFile()) {
                     fileTrovato = candidato;
                     contentTypeTrovato = mimeType;
@@ -165,7 +172,7 @@ public class GestoreClient implements Runnable {
             if (fileTrovato == null) {
                 boolean esisteComunque = false;
                 for (String[] rigaTipo : TIPI) {
-                    File candidato = new File(cartella, nomeBase + "." + rigaTipo[0]);
+                    File candidato = new File(cartella, percorsoRelativo + "." + rigaTipo[0]);
                     if (candidato.isFile()) {
                         esisteComunque = true;
                         break;
@@ -214,9 +221,16 @@ public class GestoreClient implements Runnable {
         rawOut.flush();
     }
 
-    private boolean nomeValido(String nome) {
-        if (nome.isEmpty() || nome.contains(".") || nome.contains("/") || nome.contains("\\")) {
+    private boolean percorsoValido(String risorsa) {
+        if (risorsa == null || !risorsa.startsWith("/") || risorsa.endsWith("/")) {
             return false;
+        }
+        String[] segmenti = risorsa.split("/");
+        for (int i = 1; i < segmenti.length; i++) {
+            String seg = segmenti[i];
+            if (seg.isEmpty() || seg.contains(".") || seg.contains("\\")) {
+                return false;
+            }
         }
         return true;
     }

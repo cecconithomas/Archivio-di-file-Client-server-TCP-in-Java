@@ -47,7 +47,7 @@ public class GestoreClient implements Runnable {
                 System.out.println(riga);
                 int idx = riga.indexOf(':');
                 if (idx == -1) {
-                    inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Intestazione non valida.");
+                    inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Intestazione non valida.", true);
                     System.out.println("HTTP/1.0 400 Bad Request");
                     return;
                 }
@@ -60,24 +60,24 @@ public class GestoreClient implements Runnable {
                 return;
             }
 
-            elaboraRichiesta(richiesta, headers, rawOut);
+            elaboraRichiesta(richiesta, headers, in, rawOut);
 
         } catch (IOException e) {
             System.err.println("Errore di comunicazione con il client: " + e.getMessage());
         }
     }
 
-    private void elaboraRichiesta(String richiesta, Map<String, String> headers, OutputStream rawOut) throws IOException {
+    private void elaboraRichiesta(String richiesta, Map<String, String> headers, BufferedReader in, OutputStream rawOut) throws IOException {
         String pulita = richiesta.trim();
         if (pulita.isEmpty()) {
-            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Richiesta vuota o non valida.");
+            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Richiesta vuota o non valida.", true);
             System.out.println("HTTP/1.0 400 Bad Request");
             return;
         }
 
         String[] parti = pulita.split("\\s+");
         if (parti.length != 3) {
-            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "La richiesta deve avere esattamente tre parti.");
+            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "La richiesta deve avere esattamente tre parti.", true);
             System.out.println("HTTP/1.0 400 Bad Request");
             return;
         }
@@ -86,40 +86,46 @@ public class GestoreClient implements Runnable {
         String risorsa = parti[1];
         String versione = parti[2];
 
-        if (!"GET".equals(comando)) {
-            inviaRisposta(rawOut, 501, "Not Implemented", "text/plain; charset=utf-8", "Comando non supportato.");
+        if (!"GET".equals(comando) && !"HEAD".equals(comando) && !"PUT".equals(comando)) {
+            inviaRisposta(rawOut, 501, "Not Implemented", "text/plain; charset=utf-8", "Comando non supportato.", true);
             System.out.println("HTTP/1.0 501 Not Implemented");
             return;
         }
 
         if (!risorsa.startsWith("/")) {
-            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "La risorsa deve iniziare con '/'.");
+            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "La risorsa deve iniziare con '/'.", true);
             System.out.println("HTTP/1.0 400 Bad Request");
             return;
         }
 
         if (!versione.startsWith("HTTP/")) {
-            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Versione non valida.");
+            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Versione non valida.", true);
             System.out.println("HTTP/1.0 400 Bad Request");
             return;
         }
 
         if (!"HTTP/1.0".equals(versione) && !"HTTP/1.1".equals(versione)) {
-            inviaRisposta(rawOut, 505, "Version Not Supported", "text/plain; charset=utf-8", "Versione del protocollo non supportata.");
+            inviaRisposta(rawOut, 505, "Version Not Supported", "text/plain; charset=utf-8", "Versione del protocollo non supportata.", true);
             System.out.println("HTTP/1.0 505 Version Not Supported");
             return;
         }
 
         if (!percorsoValido(risorsa)) {
-            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Percorso risorsa non valido.");
+            inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "Percorso risorsa non valido.", true);
             System.out.println("HTTP/1.0 400 Bad Request");
             return;
         }
 
         String percorsoRelativo = risorsa.substring(1);
+
+        if ("PUT".equals(comando)) {
+            gestisciPut(percorsoRelativo, risorsa, headers, in, rawOut);
+            return;
+        }
+
         File eventualeCartella = new File(cartella, percorsoRelativo);
         if (eventualeCartella.isDirectory()) {
-            inviaRisposta(rawOut, 404, "Not Found", "text/plain; charset=utf-8", "La risorsa \"" + risorsa + "\" indica una cartella.");
+            inviaRisposta(rawOut, 404, "Not Found", "text/plain; charset=utf-8", "La risorsa \"" + risorsa + "\" indica una cartella.", !"HEAD".equals(comando));
             System.out.println("HTTP/1.0 404 Not Found");
             return;
         }
@@ -179,7 +185,7 @@ public class GestoreClient implements Runnable {
                     }
                 }
                 if (esisteComunque) {
-                    inviaRisposta(rawOut, 406, "Not Acceptable", "text/plain; charset=utf-8", "Risorsa non disponibile nei formati accettati.");
+                    inviaRisposta(rawOut, 406, "Not Acceptable", "text/plain; charset=utf-8", "Risorsa non disponibile nei formati accettati.", !"HEAD".equals(comando));
                     System.out.println("HTTP/1.0 406 Not Acceptable");
                     return;
                 }
@@ -188,7 +194,7 @@ public class GestoreClient implements Runnable {
 
         if (fileTrovato == null) {
             String corpoErrore = "La risorsa \"" + risorsa + "\" non esiste.";
-            inviaRisposta(rawOut, 404, "Not Found", "text/plain; charset=utf-8", corpoErrore);
+            inviaRisposta(rawOut, 404, "Not Found", "text/plain; charset=utf-8", corpoErrore, !"HEAD".equals(comando));
             System.out.println("HTTP/1.0 404 Not Found");
             return;
         }
@@ -196,42 +202,26 @@ public class GestoreClient implements Runnable {
         try {
             byte[] dati = Files.readAllBytes(fileTrovato.toPath());
             String contenuto = new String(dati, StandardCharsets.UTF_8);
-            inviaRisposta(rawOut, 200, "OK", contentTypeTrovato, contenuto);
+            inviaRispostaConLunghezza(rawOut, 200, "OK", contentTypeTrovato, contenuto, dati.length, !"HEAD".equals(comando));
             System.out.println("HTTP/1.0 200 OK");
 
         } catch (IOException e) {
             System.err.println("Errore durante la lettura del file " + fileTrovato.getName() + ": " + e.getMessage());
-            inviaRisposta(rawOut, 500, "Internal Server Error", "text/plain; charset=utf-8", "Errore interno del server durante la lettura del file.");
+            inviaRisposta(rawOut, 500, "Internal Server Error", "text/plain; charset=utf-8", "Errore interno del server durante la lettura del file.", !"HEAD".equals(comando));
             System.out.println("HTTP/1.0 500 Internal Server Error");
         }
     }
 
-    private void inviaRigaCrlf(OutputStream rawOut, String riga) throws IOException {
-        rawOut.write((riga + "\r\n").getBytes(StandardCharsets.UTF_8));
-    }
-
-    private void inviaRisposta(OutputStream rawOut, int codice, String frase, String contentType, String corpo) throws IOException {
-        byte[] datiCorpo = corpo.getBytes(StandardCharsets.UTF_8);
-        inviaRigaCrlf(rawOut, "HTTP/1.0 " + codice + " " + frase);
-        inviaRigaCrlf(rawOut, "Content-Type: " + contentType);
-        inviaRigaCrlf(rawOut, "Content-Length: " + datiCorpo.length);
-        inviaRigaCrlf(rawOut, "Connection: close");
-        inviaRigaCrlf(rawOut, "");
-        rawOut.write(datiCorpo);
-        rawOut.flush();
-    }
-
-    private boolean percorsoValido(String risorsa) {
-        if (risorsa == null || !risorsa.startsWith("/") || risorsa.endsWith("/")) {
-            return false;
+    private void gestisciPut(String percorsoRelativo, String risorsa, Map<String, String> headers, BufferedReader in, OutputStream rawOut) throws IOException {
+        String contentLengthStr = headers.get("content-length");
+        if (contentLengthStr == null || contentLengthStr.isEmpty()) {
+            inviaRisposta(rawOut, 411, "Length Required", "text/plain; charset=utf-8", "Intestazione Content-Length mancante.", true);
+            System.out.println("HTTP/1.0 411 Length Required");
+            return;
         }
-        String[] segmenti = risorsa.split("/");
-        for (int i = 1; i < segmenti.length; i++) {
-            String seg = segmenti[i];
-            if (seg.isEmpty() || seg.contains(".") || seg.contains("\\")) {
-                return false;
-            }
-        }
-        return true;
-    }
-}
+
+        int lunghezza;
+        try {
+            lunghezza = Integer.parseInt(contentLengthStr.trim());
+            if (lunghezza < 0) {
+                inviaRisposta(rawOut, 400, "Bad Request", "text/plain; charset=utf-8", "

@@ -1,0 +1,2 @@
+Preparare gli esercizi sul protocollo HTTP per la prossima lezione.
+Verificare le risposte del server con curl e con il browser.
